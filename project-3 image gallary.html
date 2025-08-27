@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Responsive Image Gallery — Lightbox + Filters</title>
+  <style>
+    /* Reset + base */
+    *{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --bg:#0f1724; /* dark navy */
+      --card:#0b1220;
+      --accent:#06b6d4;
+      --muted:#94a3b8;
+      --glass: rgba(255,255,255,0.04);
+      --max-width:1200px;
+    }
+    body{font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;color:#e6eef6;background:linear-gradient(180deg,var(--bg),#071024);padding:32px;display:flex;justify-content:center}
+    .wrap{width:100%;max-width:var(--max-width)}
+
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{font-size:20px;color:var(--accent);letter-spacing:0.6px}
+    p.lead{color:var(--muted);font-size:13px}
+
+    /* Filter bar */
+    .filters{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+    .filter-btn{background:var(--glass);border:1px solid rgba(255,255,255,0.04);color:var(--muted);padding:8px 12px;border-radius:999px;cursor:pointer;transition:all .22s;outline:none}
+    .filter-btn.active{background:linear-gradient(90deg, rgba(6,182,212,0.12), rgba(6,182,212,0.06));color:var(--accent);transform:translateY(-3px);box-shadow:0 6px 18px rgba(6,182,212,0.06)}
+
+    /* Gallery grid */
+    .gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+    .card{position:relative;overflow:hidden;border-radius:12px;background:#0b1220;border:1px solid rgba(255,255,255,0.03);cursor:pointer}
+    .card img{width:100%;height:220px;object-fit:cover;display:block;transition:transform .45s ease, filter .35s ease}
+    .card .meta{position:absolute;left:12px;bottom:12px;color:#fff;text-shadow:0 6px 20px rgba(2,6,23,0.6);}
+    .card .tag{display:inline-block;background:rgba(0,0,0,0.35);padding:6px 8px;border-radius:8px;font-size:12px;color:#e6eef6}
+
+    /* Hover effects */
+    .card::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(2,6,23,0) 40%, rgba(2,6,23,0.55) 100%);opacity:0;transition:opacity .25s}
+    .card:hover::after{opacity:1}
+    .card:hover img{transform:scale(1.08);filter:brightness(.95) saturate(1.05)}
+
+    /* Responsive sizes */
+    @media (max-width:600px){.card img{height:160px}}
+    @media (min-width:1200px){.card img{height:260px}}
+
+    /* Lightbox overlay */
+    .lightbox{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.7);z-index:9999;padding:24px}
+    .lightbox.open{display:flex}
+    .lb-inner{max-width:1100px;width:100%;background:linear-gradient(180deg,#081226, #071622);border-radius:12px;padding:12px;box-shadow:0 30px 80px rgba(2,6,23,0.7);display:flex;gap:12px;align-items:center}
+    .lb-media{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:8px}
+    .lb-media img{max-width:100%;max-height:75vh;object-fit:contain;display:block}
+    .lb-info{width:320px;min-width:240px;color:var(--muted)}
+    .lb-info h3{color:#e6eef6;margin-bottom:6px}
+    .lb-controls{display:flex;gap:8px;align-items:center;margin-top:12px}
+    .btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 10px;border-radius:8px;color:var(--muted);cursor:pointer}
+    .btn:hover{transform:translateY(-2px)}
+
+    /* Prev / Next large controls (overlay) */
+    .nav-btn{position:absolute;top:50%;transform:translateY(-50%);background:rgba(0,0,0,0.25);border:none;color:white;padding:12px;border-radius:999px;cursor:pointer;backdrop-filter:blur(4px)}
+    .nav-btn.left{left:18px}
+    .nav-btn.right{right:18px}
+    .nav-btn:active{transform:translateY(-50%) scale(.98)}
+
+    /* smooth-hide for filtered items */\    
+    .hidden{pointer-events:none;opacity:0;transform:scale(.98);transition:opacity .28s, transform .28s}
+
+    /* small credits */
+    footer{margin-top:16px;color:var(--muted);font-size:12px;display:flex;justify-content:space-between}
+
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Responsive Image Gallery</h1>
+        <p class="lead">Grid layout, lightbox, hover effects, responsive — with category filters.</p>
+      </div>
+      <div>
+        <small style="color:var(--muted)">Tip: click an image to open lightbox</small>
+      </div>
+    </header>
+
+    <!-- Filter buttons (categories) -->
+    <div class="filters" role="toolbar" aria-label="Filter images">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="nature">Nature</button>
+      <button class="filter-btn" data-filter="city">City</button>
+      <button class="filter-btn" data-filter="people">People</button>
+      <button class="filter-btn" data-filter="abstract">Abstract</button>
+    </div>
+
+    <!-- Gallery grid -->
+    <main class="gallery" id="gallery">
+      <!-- Each card has data-category for filtering -->
+
+      <figure class="card" data-category="nature" tabindex="0" aria-label="Open image 1">
+        <img src="https://images.unsplash.com/photo-1501785888041-af3ef285b470?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=1" alt="Misty forest"/>
+        <figcaption class="meta"><span class="tag">Nature</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="city" tabindex="0" aria-label="Open image 2">
+        <img src="https://images.unsplash.com/photo-1494526585095-c41746248156?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=2" alt="City skyline"/>
+        <figcaption class="meta"><span class="tag">City</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="people" tabindex="0" aria-label="Open image 3">
+        <img src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=3" alt="Portrait"/>
+        <figcaption class="meta"><span class="tag">People</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="abstract" tabindex="0" aria-label="Open image 4">
+        <img src="https://images.unsplash.com/photo-1503023345310-bd7c1de61c7d?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=4" alt="Abstract shapes"/>
+        <figcaption class="meta"><span class="tag">Abstract</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="nature" tabindex="0" aria-label="Open image 5">
+        <img src="https://images.unsplash.com/photo-1469474968028-56623f02e42e?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=5" alt="Mountain lake"/>
+        <figcaption class="meta"><span class="tag">Nature</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="city" tabindex="0" aria-label="Open image 6">
+        <img src="https://images.unsplash.com/photo-1509395176047-4a66953fd231?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=6" alt="Street cafe"/>
+        <figcaption class="meta"><span class="tag">City</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="people" tabindex="0" aria-label="Open image 7">
+        <img src="https://images.unsplash.com/photo-1547425260-76bcadfb4f2c?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=7" alt="Smiling woman"/>
+        <figcaption class="meta"><span class="tag">People</span></figcaption>
+      </figure>
+
+      <figure class="card" data-category="abstract" tabindex="0" aria-label="Open image 8">
+        <img src="https://images.unsplash.com/photo-1501004318641-b39e6451bec6?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=8" alt="Colorful paints"/>
+        <figcaption class="meta"><span class="tag">Abstract</span></figcaption>
+      </figure>
+
+    </main>
+
+    <footer>
+      <div>Built with ❤️ — Hover images for effect</div>
+      <div style="color:var(--muted)">Images: Unsplash</div>
+    </footer>
+
+  </div>
+
+  <!-- Lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-hidden="true">
+    <div class="lb-inner" role="document">
+      <div class="lb-media">
+        <button class="nav-btn left" id="prevBtn" aria-label="Previous">◀</button>
+        <img id="lbImage" src="" alt="" />
+        <button class="nav-btn right" id="nextBtn" aria-label="Next">▶</button>
+      </div>
+      <aside class="lb-info">
+        <h3 id="lbTitle">Title</h3>
+        <p id="lbCategory"></p>
+        <div class="lb-controls">
+          <button class="btn" id="closeBtn">Close</button>
+          <button class="btn" id="downloadBtn">Download</button>
+          <button class="btn" id="filterToggle">Toggle Filters</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // JS: gallery interactions, lightbox, filters
+    (function(){
+      const gallery = document.getElementById('gallery');
+      const cards = Array.from(gallery.querySelectorAll('.card'));
+      const lightbox = document.getElementById('lightbox');
+      const lbImage = document.getElementById('lbImage');
+      const lbTitle = document.getElementById('lbTitle');
+      const lbCategory = document.getElementById('lbCategory');
+      const closeBtn = document.getElementById('closeBtn');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const downloadBtn = document.getElementById('downloadBtn');
+      const filterToggle = document.getElementById('filterToggle');
+      const filterBtns = Array.from(document.querySelectorAll('.filter-btn'));
+
+      let currentIndex = 0;
+      // Build an index mapping of visible images (for filtered view)
+      function visibleCards(){
+        return cards.filter(c => !c.classList.contains('hidden'));
+      }
+
+      function openLightbox(indexInVisible){
+        const visible = visibleCards();
+        if(visible.length === 0) return;
+        const card = visible[indexInVisible];
+        if(!card) return;
+        const img = card.querySelector('img');
+        lbImage.src = img.src;
+        lbImage.alt = img.alt || '';
+        lbTitle.textContent = img.alt || 'Untitled';
+        lbCategory.textContent = 'Category: ' + (card.dataset.category || '—');
+        currentIndex = indexInVisible;
+        lightbox.classList.add('open');
+        lightbox.setAttribute('aria-hidden','false');
+        // focus for accessibility
+        closeBtn.focus();
+      }
+
+      function closeLightbox(){
+        lightbox.classList.remove('open');
+        lightbox.setAttribute('aria-hidden','true');
+        lbImage.src = '';
+      }
+
+      // Next/Prev navigation inside visible set
+      function gotoNext(){
+        const visible = visibleCards();
+        if(visible.length === 0) return;
+        currentIndex = (currentIndex + 1) % visible.length;
+        const img = visible[currentIndex].querySelector('img');
+        lbImage.src = img.src;
+        lbImage.alt = img.alt || '';
+        lbTitle.textContent = img.alt || 'Untitled';
+        lbCategory.textContent = 'Category: ' + (visible[currentIndex].dataset.category || '—');
+      }
+      function gotoPrev(){
+        const visible = visibleCards();
+        if(visible.length === 0) return;
+        currentIndex = (currentIndex - 1 + visible.length) % visible.length;
+        const img = visible[currentIndex].querySelector('img');
+        lbImage.src = img.src;
+        lbImage.alt = img.alt || '';
+        lbTitle.textContent = img.alt || 'Untitled';
+        lbCategory.textContent = 'Category: ' + (visible[currentIndex].dataset.category || '—');
+      }
+
+      // Wire each card click/keyboard
+      function onCardActivate(card){
+        const visible = visibleCards();
+        const idx = visible.indexOf(card);
+        if(idx === -1) return;
+        openLightbox(idx);
+      }
+      cards.forEach(card => {
+        card.addEventListener('click', ()=>onCardActivate(card));
+        card.addEventListener('keydown', (e)=>{ if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onCardActivate(card);} });
+      });
+
+      // Filter behavior
+      filterBtns.forEach(btn => {
+        btn.addEventListener('click', ()=>{
+          filterBtns.forEach(b=>b.classList.remove('active'));
+          btn.classList.add('active');
+          const category = btn.dataset.filter;
+          cards.forEach(c=>{
+            if(category === 'all') c.classList.remove('hidden');
+            else{
+              if(c.dataset.category === category) c.classList.remove('hidden');
+              else c.classList.add('hidden');
+            }
+          });
+        })
+      });
+
+      // Lightbox controls
+      closeBtn.addEventListener('click', closeLightbox);
+      nextBtn.addEventListener('click', gotoNext);
+      prevBtn.addEventListener('click', gotoPrev);
+      // keyboard support
+      document.addEventListener('keydown', (e)=>{
+        if(lightbox.classList.contains('open')){
+          if(e.key === 'Escape') closeLightbox();
+          if(e.key === 'ArrowRight') gotoNext();
+          if(e.key === 'ArrowLeft') gotoPrev();
+        }
+      });
+
+      // Download image
+      downloadBtn.addEventListener('click', ()=>{
+        if(!lbImage.src) return;
+        const a = document.createElement('a');
+        a.href = lbImage.src;
+        a.download = lbImage.alt.replace(/\s+/g,'-').toLowerCase() || 'image';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      });
+
+      // Click outside to close
+      lightbox.addEventListener('click', (e)=>{
+        if(e.target === lightbox) closeLightbox();
+      });
+
+      // Prev/next overlay buttons (for quick nav without opening lightbox controls)
+      // Add big transparent buttons to the document for fast navigation when lightbox is open
+      // (already placed in DOM as nav-btn inside .lb-media)
+
+      // Bonus: simple CSS filter toggles (grayscale / blur / none) via right-click menu simulation
+      // We'll add a double-click on a card to apply a quick filter as an example
+      cards.forEach((card)=>{
+        let state = 0; // 0 = normal, 1 = grayscale, 2 = sepia
+        card.addEventListener('dblclick', ()=>{
+          const img = card.querySelector('img');
+          state = (state + 1) % 3;
+          if(state === 0) img.style.filter = '';
+          if(state === 1) img.style.filter = 'grayscale(1) contrast(0.95)';
+          if(state === 2) img.style.filter = 'sepia(0.6) saturate(1.1)';
+        });
+      });
+
+      // Optional: button in lightbox to toggle filters panel visibility
+      filterToggle.addEventListener('click', ()=>{
+        const filters = document.querySelector('.filters');
+        filters.style.display = filters.style.display === 'none' ? 'flex' : 'none';
+      });
+
+      // Accessibility: trap focus inside lightbox when open
+      document.addEventListener('focus', function(event){
+        if(lightbox.classList.contains('open') && !lightbox.contains(event.target)){
+          event.stopPropagation();
+          closeBtn.focus();
+        }
+      }, true);
+
+    })();
+  </script>
+</body>
+</html>
